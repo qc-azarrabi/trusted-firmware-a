@@ -147,3 +147,18 @@ unsigned int plat_get_syscnt_freq2(void)
 {
 	return PLAT_SYSCNT_FREQ;
 }
+
+#if defined(SPD_spmd)
+/*
+ * SPMD group-0 interrupt handler. SPMD calls this when a Group0 (EL3)
+ * interrupt fires while the normal world is running. Forward it through
+ * the QTI ISR dispatch table so registered qti_interrupt_svc callbacks
+ * still fire correctly. Return 0 to tell SPMD the interrupt was handled;
+ * SPMD owns the EOI and will call plat_ic_end_of_interrupt() itself.
+ */
+int plat_spmd_handle_group0_interrupt(uint32_t intid)
+{
+	qti_interrupt_svc_dispatch(intid, NULL);
+	return 0;
+}
+#endif

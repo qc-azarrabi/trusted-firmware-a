@@ -88,7 +88,7 @@ error:
 	return -ENOENT;
 }
 
-static void interrupt_svc_invoke_isr(uint32_t id, void *handle)
+void qti_interrupt_svc_dispatch(uint32_t id, void *handle)
 {
 	struct qti_isr *p = isr_table.entry;
 	qti_int_svc_isr_t invoke_isr = NULL;
@@ -114,6 +114,7 @@ plat_dispatch:
 	plat_qti_invoke_unhandled_isr(id, handle);
 }
 
+#if !defined(SPD_spmd)
 /*
  * Top-level EL3 interrupt handler.
  */
@@ -130,7 +131,7 @@ static uint64_t qti_el3_interrupt_handler(uint32_t id, uint32_t flags,
 
 	irq = plat_ic_acknowledge_interrupt();
 
-	interrupt_svc_invoke_isr(irq, handle);
+	qti_interrupt_svc_dispatch(irq, handle);
 
 	/* End of Interrupt. */
 	if (irq < 1022U) {
@@ -139,10 +140,11 @@ static uint64_t qti_el3_interrupt_handler(uint32_t id, uint32_t flags,
 
 	return (uint64_t) handle;
 }
+#endif
 
 int qti_interrupt_svc_init(bool have_sel1)
 {
-	int ret;
+	int ret = 0;
 	uint64_t flags = 0U;
 
 	/*
@@ -155,10 +157,17 @@ int qti_interrupt_svc_init(bool have_sel1)
 	if (!have_sel1)
 		set_interrupt_rm_flag(flags, SECURE);
 
-	/* Register handler for EL3 interrupts */
+	/*
+	 * Register handler for EL3 interrupts.
+	 * When SPD=spmd the SPMD framework registers INTR_TYPE_EL3 itself and
+	 * dispatches group-0 interrupts via plat_spmd_handle_group0_interrupt,
+	 * which calls qti_interrupt_svc_dispatch().
+	 */
+#if !defined(SPD_spmd)
 	ret = register_interrupt_type_handler(INTR_TYPE_EL3,
 					      qti_el3_interrupt_handler, flags);
 	assert(ret == 0);
+#endif
 
 	return ret;
 }
